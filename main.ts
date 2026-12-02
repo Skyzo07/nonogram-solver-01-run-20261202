@@ -858,9 +858,12 @@ function annealLines(puzzle, startGrid, steps, phases, rng, refreshEvery) {
 // Big-puzzle pipeline: belief propagation start, then annealing.
 // (Greedy line-sweep local search is deliberately NOT used here: from a
 // belief-propagation start it stalls or worsens the energy.)
-function solveBig(puzzle, puzzleText, saSteps, saPhases) {
+// `fixed` (optional) is a partially-solved grid (e.g. after probing) whose
+// known cells seed the beliefs.
+function solveBig(puzzle, puzzleText, saSteps, saPhases, fixed) {
   const { width: W, height: H } = puzzle;
   const ctx = makeCtx(puzzle);
+  if (fixed) ctx.grid.set(fixed);
   propagate(ctx);
   const rng = rng32(seedOf(puzzleText));
   const B = bpBeliefs(puzzle, ctx.grid, 25);
@@ -882,8 +885,8 @@ const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const BUDGET = {
   smallDfs: 300000, // max side <= 30
   medDfs: 800000, // max side 31..50
-  bigDfs: 20000, // max side > 50, short exact attempt
-  bigDfsProbe: 2000,
+  bigDfs: 200000, // max side > 50, spent only when probing shows the puzzle is tractable
+  bigDfsProbe: 60000,
   bigSaSteps: 3000, // per phase
   bigSaPhases: 1,
 };
@@ -901,9 +904,20 @@ function solveOne(puzzle, text, id) {
     const r = dfsExact(ctx, BUDGET.medDfs, 30000);
     if (r.sol) return { grid: r.sol, ok: true, method: 'dfs', work: ctx.WC.n };
   } else {
-    const r = dfsExact(ctx, BUDGET.bigDfs, BUDGET.bigDfsProbe);
-    if (r.sol) return { grid: r.sol, ok: true, method: 'dfs', work: ctx.WC.n };
-    const big = solveBig(puzzle, text, BUDGET.bigSaSteps, BUDGET.bigSaPhases);
+    // Large puzzles: first a cheap probe to measure how tractable the
+    // puzzle is. If probing resolves a large share of the unknowns, the
+    // puzzle is easy enough for exact search — spend a real DFS budget on
+    // it. If probing barely helps, skip the expensive search and go
+    // straight to the belief/annealing pipeline (best effort).
+    const countUnk = () => { let n = 0; for (const c of ctx.grid) if (c === UNKNOWN) n++; return n; };
+    const unk0 = countUnk();
+    probe(ctx, ctx.WC.n + 30000);
+    const unk1 = countUnk();
+    if (unk1 < unk0 * 0.90) {
+      const r = dfsExact(ctx, BUDGET.bigDfs, BUDGET.bigDfsProbe);
+      if (r.sol) return { grid: r.sol, ok: true, method: 'dfs', work: ctx.WC.n };
+    }
+    const big = solveBig(puzzle, text, BUDGET.bigSaSteps, BUDGET.bigSaPhases, ctx.grid);
     return { grid: big.grid, ok: big.ok, method: big.ok ? 'sa' : 'best-effort', work: ctx.WC.n, energy: big.energy };
   }
   // Exact search failed: best-effort grid (BP start polished by local search).

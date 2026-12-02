@@ -27,12 +27,16 @@ uses it in three layers:
    marginals, most-likely value first. This solves the 15–25 and 20–30
    tiers instantly and the 40–50 tier in seconds.
 3. **Belief + annealing (large puzzles).** Belief propagation through the
-   same DP (row/column messages, damped) gives a start grid; greedy
-   line-sweep local search re-places each violated line at its exact
-   cheapest placement; simulated annealing re-places whole lines sampled
-   from a Boltzmann distribution over crossing-line costs, accepted by
-   Metropolis on the exact total-energy change (min-flips deltas, no
-   cost-table work on the accept path).
+   same DP (row/column messages, damped) gives a start grid; simulated
+   annealing re-places whole lines sampled from a Boltzmann distribution
+   over crossing-line costs, accepted by Metropolis on the exact
+   total-energy change (min-flips deltas, no cost-table work on the accept
+   path). Before spending a large exact-search budget on a big puzzle, a
+   cheap probe measures tractability: if probing resolves more than 10% of
+   the unknowns, the puzzle is easy enough for exact search and gets a
+   200,000-work DFS budget (this catches the tractable big puzzles — one
+   in the generated test sets solves this way); otherwise the search is
+   skipped and the belief/annealing pipeline answers best-effort.
 
 Every limit is counted in line-DP calls or search steps — never the clock —
 so two runs on one set write identical bytes. The program solves puzzles
@@ -46,15 +50,17 @@ On the kit's practice set (local, Node 24), scored with the kit's own
 checker (`program/scorer/score.ts`): **score 600,000, passed 1, answered
 10/10** — i001–i006 each earn 1,000 (every clue satisfied); i007–i010
 earn 0 but are answered in the stated format. Practice-set wall time
-**41.9 s** (server runs ~30% slower, so ~55 s there, inside the 60 s
-limit; outputs are written smallest-first, so a timeout would only cost
-unwritten big puzzles). Two extra generated sets (kit generator,
-different seeds) give the same **6/10**: setA in 23.0 s, setB in 45.7 s.
-The entry is deterministic — two runs on the practice set produce
-byte-identical outputs. The four 60–70 puzzles are not solved by this
-version; their best-effort grids finish at energy ≈ 200–260 (belief
-propagation start, annealed). The exact search solves the 15–25, 20–30
-and 40–50 tiers reliably (i005 the slowest at 78,753 DP calls).
+**24.1 s** (server runs ~30% slower, so ~31 s there, well inside the
+60 s limit; outputs are written smallest-first, so a timeout would only
+cost unwritten big puzzles). Two extra generated sets (kit generator,
+different seeds): setA **6/10** in 24.9 s, setB **7/10** in 25.5 s (its
+i009, a 65×65, solves through the probe-gated exact search in 114,461
+DP calls). The entry is deterministic — two runs on the practice set
+produce byte-identical outputs. The remaining 60–70 puzzles are not
+solved by this version; their best-effort grids finish at energy
+≈ 220–260 (belief propagation start, annealed). The exact search solves
+the 15–25, 20–30 and 40–50 tiers reliably (i005 the slowest at 78,753
+DP calls).
 
 ## Files
 
